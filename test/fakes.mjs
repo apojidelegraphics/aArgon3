@@ -135,6 +135,21 @@ export function world({ legacy = false } = {}) {
       const b = JSON.parse(init.body); w.emails.push(b);
       return w.emailFail ? new Response(w.emailFail, { status: 400 }) : new Response('OK', { status: 200 });
     }
+    if (u.host === 'openrouter.ai') {   // Synthara's model: echoes a short streamed answer
+      const body = JSON.parse(init.body); w.ai = (w.ai || []).concat([{ body, auth: init.headers.Authorization }]);
+      if (w.aiDown) return res({ error: { message: 'No free models right now.' } }, 503);
+      const sse = ['Hello', ' from Synthara.'].map(t => `data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\n`).join('') + 'data: [DONE]\n\n';
+      return new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+    }
+    if (u.host === 'nexus.test' && u.pathname === '/rest/v1/app_content') {
+      w.keyReads = (w.keyReads || 0) + 1;
+      return res(w.noFreeKey ? [] : [{ content: 'sk-or-free-test' }]);
+    }
+    if (u.host === 'nexus.test' && u.pathname === '/rest/v1/redemptions') {
+      const who = w.users[(init.headers.Authorization || '').replace('Bearer ', '')];
+      if (!who || who.level !== 'high-admin') return new Response('[]', { status: 200, headers: { 'content-range': '*/0' } });   // RLS: nothing visible
+      return new Response('[{}]', { status: 206, headers: { 'content-range': '0-0/17' } });
+    }
     if (u.host === 'nexus.test') {
       if (u.pathname === '/rest/v1/rpc/apoji_public_profile') {   // anon: the publishable key
         assert.strictEqual(init.headers.apikey, 'pub');
@@ -272,7 +287,11 @@ export function world({ legacy = false } = {}) {
             .map(o => ({ kind: 'order', id: o.order_id, title: o.company_name || o.customer_name, apoji: o.apoji?.username || null }));
           if (a.p_manager) out.push(...w.promos.filter(x => x.code.toLowerCase().includes(q)).map(x => ({ kind: 'promo', id: x.id, title: x.code })));
           return res(out); }
-        case 'a3_version': return w.noVersion ? oops('Could not find the function public.a3_version') : res('2.6.0');
+        case 'a3_stats': return res({ as_of: 'now', orders: { active: Object.keys(w.orders).length, active_by_plan: { Business: 1 } }, popular: { plan: 'Business' },
+          revenue: a.p_manager ? { all_time: 149, this_month: 149 } : { note: 'Revenue figures are for managers.' }, sneaky: 'kim@northwind.co ordered AB12CD34-EF56 with REF-ZZ9Q2' });
+        case 'a3_ai_take': { w.aiTake = w.aiTake || {}; const n = (w.aiTake[a.p_who] || 0) + 1; if (n > a.p_limit) return res({ ok: false, left: 0, limit: a.p_limit }); w.aiTake[a.p_who] = n; return res({ ok: true, left: a.p_limit - n, limit: a.p_limit }); }
+        case 'a3_ai_usage_today': return res({ questions: Object.values(w.aiTake || {}).reduce((m, n) => m + n, 0), staff: 1, visitors: 0 });
+        case 'a3_version': return w.noVersion ? oops('Could not find the function public.a3_version') : res('2.7.0');
         case 'a3_promo_edit': { const x = w.promos.find(y => y.id === a.p_id); if (!x) return oops('No promotion with that id.'); const p = a.p;
           if (p.code && w.promos.some(y => y.code === p.code && y.id !== x.id)) return oops('That code already exists.');
           for (const [k, v] of Object.entries(p)) if (!['active', 'by', 'stripe_coupon_id'].includes(k)) x[k] = v;

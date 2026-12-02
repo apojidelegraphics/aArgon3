@@ -31,6 +31,7 @@
   const initials = n => String(n || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
   // 2.6: one Apoji account. Anyone with a Nexus account shows their Nexus picture (looked up in batches, painted in when it arrives)
   const APOJI = { map: new Map(), want: new Set(), t: 0 };
+  const plural = (n, w) => { n = Number(n) || 0; return `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`; };
   const avatar = (name, color, cls = '', uid = null) => {
     const p = uid ? APOJI.map.get(uid) : null;
     if (uid && !APOJI.map.has(uid)) apojiWant(uid);
@@ -101,7 +102,7 @@
   const t12 = hm => { const [h, m] = String(hm).split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 
   // ================================================================ the staff function
-  const APP_VERSION = '2.6.0', NEED_DB = '2.6.0';   // keep APP_VERSION = package.json (a test checks)
+  const APP_VERSION = '2.7.0', NEED_DB = '2.7.0';   // keep APP_VERSION = package.json (a test checks)
   const vcmp = (a, b) => { const x = String(a || '0').split('.').map(Number), y = String(b || '0').split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
   const READS = new Set(['me', 'promos', 'deals', 'promo_list', 'orders', 'log']);   // safe to try twice
   async function api(action, body = {}) {
@@ -138,7 +139,7 @@
       known_issue: ['warning', 'Known issue'], incident: ['bell', 'Incident'], person: ['profile', 'Person'], agent: ['sparkles', 'Agent'], space: ['team', 'Space'], space_message: ['mail', 'Space chat'] };
     const ACTIONS = [['New sale', 'sale', () => go('sale')], ...(can('manager') ? [['New promo code', 'promos', () => { promoTab = 'codes'; go('promos'); promoSheet({}); }],
       ['Code generator', 'sparkles', () => { promoTab = 'codes'; go('promos'); generatorSheet(); }], ['New deal', 'sparkles', () => { promoTab = 'deals'; go('promos'); dealSheet(); }],
-      ['Deal generator', 'sparkles', () => { promoTab = 'deals'; go('promos'); dealGeneratorSheet(); }]] : []), ['Apoji status page', 'external', () => window.open(STATUS_URL, '_blank', 'noopener')]];
+      ['Deal generator', 'sparkles', () => { promoTab = 'deals'; go('promos'); dealGeneratorSheet(); }]] : []), ['Apoji status page', 'external', () => window.open(STATUS_URL, '_blank', 'noopener')], ['Ask Synthara', 'sparkles', () => window.Synthara?.open?.(true)]];
     let items = [], sel = 0, token = 0;
     sheet(`<div class="cmdk-in">${ic('search', 18)}<input id="kq" placeholder="Search orders, codes, people, known issues…" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
       <div class="cmdk-list" id="kl"></div><div class="cmdk-foot">↑ ↓ move · ↵ open · aARgon3 and Apoji</div>`, (el, close) => {
@@ -182,6 +183,16 @@
       document.addEventListener('apoji:profiles', paint, { once: true });
       items = local(''); paint(); q.focus(); setTimeout(() => q.focus(), 30);
     }, 'cmdk');
+  }
+  // ---------- 2.7 Synthara v28 Jubilance: the assistant panel on every page (counts and totals only, never names)
+  function mountSynthara() {
+    if (!window.Synthara || document.getElementById('syn')) return;
+    window.Synthara.mount({ mode: 'staff',
+      send: async messages => { const { data } = await sb.auth.getSession(); const token = data.session?.access_token;
+        if (!token) { signIn('Your sign-in expired. Sign in again.'); throw new Error('Signed out.'); }
+        return fetch(`${CFG.functions}/staff`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: CFG.storeKey }, body: JSON.stringify({ action: 'synthara', messages }) }); },
+      suggestions: can('manager') ? ['How are sales this month?', 'Which plan and tier sell best?', 'Plan a weekend deal for me', 'What should I follow up on?']
+        : ['Which plan sells best?', 'Explain the tiers simply', 'How do I start a sale?', 'Any deals I should mention?'] });
   }
   // someone's Apoji profile card (from search, or a teammate)
   async function apojiPersonSheet(uid, name) {
@@ -249,6 +260,7 @@
 
   // ================================================================ sign in
   function signIn(msg = '') {
+    document.getElementById('syn')?.remove(); try { sessionStorage.removeItem('synthara:staff'); } catch {}   // Synthara's chat goes with the sign-in
     clearInterval(S.saleTimer); S.me = null;
     $('app').innerHTML = `<div class="login"><form class="card" id="f">
       <img class="logo" src="../icons/icon-192.png" alt="">
@@ -295,6 +307,7 @@
         <button class="tab" id="more">${ic('menu', 20)}<span>More</span><span class="badge" data-badge="more" hidden></span></button></nav></div>`;
     paintSys(); paintStatus();
     $('sbtn').onclick = openSearch;
+    mountSynthara();
     document.querySelectorAll('.nav, .tab[data-p]').forEach(b => b.onclick = () => go(b.dataset.p));
     $('more').onclick = moreSheet;
     new MutationObserver(() => labelTables($('page'))).observe($('page'), { childList: true, subtree: true });
@@ -417,11 +430,11 @@
         <div class="card stat"><div class="k">Active subscriptions</div><div class="v">${o.active_subscriptions || 0}</div><div class="s">paying through Stripe</div></div>
         ${s || !free() ? `<div class="card stat"><div class="k">This shift</div><div class="v">${s ? hm(workedNow()) : '—'}</div><div class="s">${s ? `${s.orders} sale${s.orders === 1 ? '' : 's'} · ${money(Number(s.sales) || 0)}` : 'not clocked in'}</div></div>`
           : `<div class="card stat"><div class="k">On the clock</div><div class="v">${(o.on_clock || []).length}</div><div class="s">${(o.on_clock || []).length === 1 ? 'person' : 'people'} working now</div></div>`}
-        ${free() && !s ? `<div class="card stat"><div class="k">Last 7 days</div><div class="v">${money(week.reduce((m, d) => m + (Number(d.revenue) || 0), 0))}</div><div class="s">${week.reduce((m, d) => m + (Number(d.orders) || 0), 0)} orders</div></div>`
+        ${free() && !s ? `<div class="card stat"><div class="k">Last 7 days</div><div class="v">${money(week.reduce((m, d) => m + (Number(d.revenue) || 0), 0))}</div><div class="s">${plural(week.reduce((m, d) => m + (Number(d.orders) || 0), 0), 'order')}</div></div>`
           : `<div class="card stat"><div class="k">Your week</div><div class="v">${hm((S.state?.week_minutes || 0) + (s && !s.on_break ? (Date.now() - S.fetchedAt) / 60e3 : 0))}</div><div class="s">since Monday</div></div>`}
       </div>
       <div class="cols">
-        <div class="card"><h3>Last 7 days<small>sales</small></h3><div class="bars">${week.map((d, i) => `<div class="b ${i === week.length - 1 ? 'today' : ''}" title="${esc(d.day)}: ${d.orders} orders"><span class="amt">${Number(d.revenue) ? big(d.revenue) : ''}</span><div class="bar" style="height:${Math.round((Number(d.revenue) || 0) / max * 130)}px"></div><span class="lab">${new Date(d.day + 'T12:00').toLocaleDateString([], { weekday: 'short' })}</span></div>`).join('')}</div></div>
+        <div class="card"><h3>Last 7 days<small>sales</small></h3><div class="bars">${week.map((d, i) => `<div class="b ${i === week.length - 1 ? 'today' : ''}" title="${esc(d.day)}: ${plural(d.orders, 'order')}"><span class="amt">${Number(d.revenue) ? big(d.revenue) : ''}</span><div class="bar" style="height:${Math.round((Number(d.revenue) || 0) / max * 130)}px"></div><span class="lab">${new Date(d.day + 'T12:00').toLocaleDateString([], { weekday: 'short' })}</span></div>`).join('')}</div></div>
         <div class="card"><h3>On the clock now<small>${(o.on_clock || []).length}</small></h3><div class="people">${(o.on_clock || []).map(p => `<div class="person">${avatar(p.name, null, '', p.user_id)}<div><b>${esc(p.name)}</b><small>#${esc(p.store_code)} · since ${fmtTime(p.clock_in)}${p.late_minutes ? ` · ${p.late_minutes}m late` : ''}</small></div><div class="r">${p.on_break ? '<span class="pill warn">BREAK</span>' : hm(p.minutes)}</div></div>`).join('') || '<div class="empty" style="padding:20px">Nobody yet.</div>'}</div>
           ${s || free() ? `<button class="btn primary block" id="newsale" style="margin-top:14px">${ic('sale', 16)} New sale</button>` : ''}</div>
       </div>
@@ -896,11 +909,11 @@
     const split = (title, list, label = x => x.key) => { const tot = Math.max(1, list.reduce((m, x) => m + (Number(x.revenue) || 0), 0));
       return `<div class="card"><h3>${title}</h3><div class="split">${list.map(x => `<div class="r"><span>${esc(label(x))} <span class="muted">· ${x.orders}</span></span><span>${big(x.revenue)}</span><div class="track"><div style="width:${Math.round((Number(x.revenue) || 0) / tot * 100)}%"></div></div></div>`).join('') || '<p class="muted">Nothing yet.</p>'}</div></div>`; };
     $('sbody').innerHTML = `<div class="stats">
-        <div class="card stat"><div class="k">All-time sales</div><div class="v">${big(a.revenue)}</div><div class="s">${a.orders || 0} orders${a.renewals ? ` · ${a.renewals} renewals` : ''}</div></div>
+        <div class="card stat"><div class="k">All-time sales</div><div class="v">${big(a.revenue)}</div><div class="s">${plural(a.orders, 'order')}${a.renewals ? ` · ${plural(a.renewals, 'renewal')}` : ''}</div></div>
         <div class="card stat"><div class="k">This month</div><div class="v">${big(d.this_month)}</div><div class="s">${goal && !salesMine ? `goal ${big(goal)}` : 'payments received'}</div>${goal && !salesMine ? `<div class="goal"><div style="width:${Math.min(100, Math.round(d.this_month / goal * 100))}%"></div></div>` : ''}</div>
         <div class="card stat"><div class="k">Monthly recurring</div><div class="v">${big(d.mrr)}</div><div class="s">${d.active_subscriptions || 0} active subscriptions</div></div>
         <div class="card stat"><div class="k">Average order</div><div class="v">${big(a.paid_orders ? a.revenue / a.paid_orders : 0)}</div><div class="s">${a.comp_orders || 0} free (comp)</div></div></div>
-      <div class="card"><h3>Last 12 months</h3><div class="mbars">${months.map((m, i) => `<div class="b ${i === months.length - 1 ? 'now' : ''}" title="${esc(m.month)}: ${m.orders} orders"><span class="amt">${Number(m.revenue) ? big(m.revenue) : ''}</span><div class="bar" style="height:${Math.round((Number(m.revenue) || 0) / max * 160)}px"></div><span class="lab">${new Date(m.month + '-15').toLocaleDateString([], { month: 'short' })}</span></div>`).join('')}</div></div>
+      <div class="card"><h3>Last 12 months</h3><div class="mbars">${months.map((m, i) => `<div class="b ${i === months.length - 1 ? 'now' : ''}" title="${esc(m.month)}: ${plural(m.orders, 'order')}"><span class="amt">${Number(m.revenue) ? big(m.revenue) : ''}</span><div class="bar" style="height:${Math.round((Number(m.revenue) || 0) / max * 160)}px"></div><span class="lab">${new Date(m.month + '-15').toLocaleDateString([], { month: 'short' })}</span></div>`).join('')}</div></div>
       <div class="grid3" style="margin-top:12px">${split('By plan', d.by_plan || [])}${split('By tier', d.by_tier || [], x => tierName(x.key))}${split('Where it sold', d.by_source || [], x => ({ web: 'Online store', terminal: 'Terminal', comp: 'Free (comp)', custom: 'Custom orders', legacy: 'Old terminal' }[x.key] || x.key))}</div>
       ${!salesMine && mgr ? `<div class="grid2" style="margin-top:12px"><div class="card rank"><h3>Top sellers</h3><div class="split">${(d.top_staff || []).map(x => `<div class="r"><span>${esc(x.name)} <span class="muted">· ${x.orders}</span></span><span>${big(x.revenue)}</span></div>`).join('') || '<p class="muted">Nothing yet.</p>'}</div></div>
         <div class="card rank"><h3>Top stores</h3><div class="split">${(d.top_stores || []).map(x => `<div class="r"><span>${esc(x.name)} <span class="muted">· ${x.orders}</span></span><span>${big(x.revenue)}</span></div>`).join('') || '<p class="muted">Nothing yet.</p>'}</div></div></div>` : ''}
@@ -1008,7 +1021,7 @@
     pg.innerHTML = `<div id="apojiAcct"></div><div class="card profhead">${avatar(me.name, me.color, 'lg', me.user_id || S.me.id)}<div style="flex:1;min-width:200px"><h3 style="margin:0;font-size:24px">${esc(me.name)}</h3>
         <div class="muted">${esc(me.title || roleName(me.role))} · ${esc(me.email)}</div><div class="row" style="margin-top:8px">${S.me.owner ? `<span class="pill vio">${ic('crown', 12)} OWNER</span>` : `<span class="pill info">${esc(roleName(me.role).toUpperCase())}</span>`}<span class="pill dim">NEXUS ${esc(String(S.me.level).toUpperCase())}</span></div></div></div>
       <div class="stats" style="margin-top:12px">
-        <div class="card stat"><div class="k">Your sales, all time</div><div class="v">${big(s.revenue)}</div><div class="s">${s.orders || 0} orders</div></div>
+        <div class="card stat"><div class="k">Your sales, all time</div><div class="v">${big(s.revenue)}</div><div class="s">${plural(s.orders, 'order')}</div></div>
         <div class="card stat"><div class="k">This month</div><div class="v">${big(p.sales?.this_month)}</div><div class="s">payments on your sales</div></div>
         <div class="card stat"><div class="k">This week</div><div class="v">${hm(S.state?.week_minutes || 0)}</div><div class="s">on the clock</div></div>
         <div class="card stat"><div class="k">Next shift</div><div class="v" style="font-size:20px">${nextShift() ? `${fmtDay(nextShift().starts_at)}` : '—'}</div><div class="s">${nextShift() ? `${fmtTime(nextShift().starts_at)}–${fmtTime(nextShift().ends_at)}` : 'nothing scheduled'}</div></div></div>
@@ -1668,6 +1681,31 @@
       }).catch(() => {}); });
     $('addStore').onclick = () => storeSheet(null);
     pg.querySelectorAll('[data-i]').forEach(b => b.onclick = () => storeSheet(d.stores[+b.dataset.i]));
+    syntharaCard(ro);
+  }
+  // 2.7: Synthara for the owner: switches, daily limits, its prompt and the customer note. Runs on the free Nexus key.
+  async function syntharaCard(ro) {
+    const host = document.createElement('div'); host.className = 'card'; host.id = 'synCard'; host.style.marginTop = '12px';
+    host.innerHTML = '<div class="empty"><span class="spin"></span></div>'; $('pg')?.appendChild(host);
+    let c; try { c = await api('synthara_setup'); } catch (e) { host.innerHTML = `<h3>${ic('sparkles')} Synthara</h3><p class="muted">${esc(/older than the app|synthara/i.test(e.message) ? 'Deploy the 2.7 functions to set up Synthara.' : e.message)}</p>`; return; }
+    if (!$('synCard')) return;
+    const t = c.today || {};
+    host.innerHTML = `<div class="h-row"><h3>${ic('sparkles')} Synthara v28 Jubilance</h3><span class="sp"></span><span class="muted" style="font-size:13px">Today: ${t.questions || 0} question${t.questions === 1 ? '' : 's'} from ${t.staff || 0} staff and ${t.visitors || 0} visitor${t.visitors === 1 ? '' : 's'}</span></div>
+      <p class="muted" style="font-size:13.5px;margin:4px 0 12px">aARgon3's assistant, on the free Nexus key with free models. Staff use it from the ◈ button; customers from "Ask Synthara" on the store. It only ever gets totals and counts: never names, emails, order numbers, shifts or redemption details.</p>
+      <div class="fgrid"><div><label class="switch"><input type="checkbox" id="syS" ${c.staff !== false ? 'checked' : ''}> For staff (terminal)</label></div>
+        <div><label class="switch"><input type="checkbox" id="syC" ${c.customers !== false ? 'checked' : ''}> For customers (store)</label></div>
+        <div><label class="lbl">Questions a day per staff member</label><input class="field" id="sySL" type="number" min="1" max="1000" value="${c.staff_limit || 100}"></div>
+        <div><label class="lbl">Questions a day per visitor</label><input class="field" id="syCL" type="number" min="1" max="500" value="${c.customer_limit || 20}"></div>
+        <div class="wide"><div class="h-row"><label class="lbl">Prompt</label><span class="sp"></span><button type="button" class="btn quiet small" id="syR1">Use the original</button></div><textarea class="field mono" id="syP" rows="10">${esc(c.prompt || c.default_prompt)}</textarea></div>
+        <div class="wide"><div class="h-row"><label class="lbl">Extra note for customers</label><span class="sp"></span><button type="button" class="btn quiet small" id="syR2">Use the original</button></div><textarea class="field" id="syN" rows="4">${esc(c.customer_prompt || c.default_customer_prompt)}</textarea></div></div>
+      <div class="acts"><button class="btn quiet" id="syTry">${ic('sparkles', 15)} Try it</button><button class="btn primary" id="syOk">Save</button></div>`;
+    $('syR1').onclick = () => { $('syP').value = c.default_prompt; }; $('syR2').onclick = () => { $('syN').value = c.default_customer_prompt; };
+    $('syTry').onclick = () => window.Synthara?.ask?.('Give me a quick summary of how the store is doing.');
+    $('syOk').onclick = e => busy(e.target, async () => {
+      await api('settings_save', { key: 'synthara', value: { staff: $('syS').checked, customers: $('syC').checked, staff_limit: Number($('sySL').value), customer_limit: Number($('syCL').value), prompt: $('syP').value, customer_prompt: $('syN').value } });
+      toast('Synthara saved.', 'ok');
+    }).catch(() => {});
+    if (ro) host.querySelectorAll('input, textarea, button').forEach(x => x.disabled = true);
   }
 
   const DAYS7 = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];

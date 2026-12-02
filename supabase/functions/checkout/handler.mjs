@@ -14,7 +14,7 @@
 // 2.5 — deals on the store page and at checkout; the portal also shows the next bill and credit, takes a code, edits contact details,
 // and emails a receipt:  { action: 'portal_code' | 'portal_contact' | 'portal_receipt', order, email, … }
 // Needs secrets STRIPE_SECRET_KEY and SITE_URL (https://apojidelegraphics.github.io/aArgon3).
-import { A3, cors, json, Oops, db, stripe, linkApoji, startCheckout, sessionStatus, checkPromo, storeInfo, newQuoteNo, taxFor, cleanGift, giftPrice, mailer,
+import { A3, cors, json, Oops, db, stripe, linkApoji, syntharaAsk, syntharaPublicData, syntharaVisitor, startCheckout, sessionStatus, checkPromo, storeInfo, newQuoteNo, taxFor, cleanGift, giftPrice, mailer,
   subInfo, invoicesFor, planChange, pauseSub, resumeSub, cancelAtEnd, billingPortal, publicOrder, storeStatus, GIFT_MONTHS,
   liveDeals, applyDeals, publicDeal, nextBill, codeOnPlan, receiptParams } from '../_shared/lib.mjs';
 
@@ -55,6 +55,11 @@ export function handler(env, fetchImpl = fetch, now = () => Date.now()) {
         const tax = t?.enabled ? { label: t.label || 'Sales tax', rates: Object.fromEntries(Object.entries(t.regions || {}).map(([r, x]) => [r, Number(x.rate) || 0])) } : null;
         const deals = (await liveDeals(rpc)).map(publicDeal);
         return json({ open: i.open, message: i.message, closures: i.closures || [], tax, referrals: i.settings?.referral?.enabled !== false, gifts: GIFT_MONTHS, deals }, 200, h);
+      }
+      // 2.7: "Ask Synthara" on the store. No sign-in; the daily limit counts per (hashed) network address; it only sees public things.
+      if (b.action === 'synthara') {
+        const [settings, data] = await Promise.all([rpc('a3_settings').catch(() => ({})), syntharaPublicData({ rpc, at: now() })]);
+        return await syntharaAsk({ env, fetchImpl, rpc, mode: 'customer', whoKey: await syntharaVisitor(req), messages: b.messages, data, settings, headers: h, at: now() });
       }
       if (b.action === 'stores') {
         const pub = await rpc('a3_stores_public');

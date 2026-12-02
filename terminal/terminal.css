@@ -96,7 +96,7 @@ main.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; 
 .tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; } .tools .field { max-width: 360px; }
 .tools .sp { flex: 1; }
 .tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
-.tbl th { text-align: left; font: 700 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+.tbl th { text-align: left; font: 700 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); }   /* 2.7: no longer sticky (it floated over rows mid-page) */
 .tbl td { padding: 11px 12px; border-bottom: 1px solid rgba(var(--rgb), .07); vertical-align: middle; }
 .tbl tr.click { cursor: pointer; } .tbl tr.click:hover td { background: rgba(var(--rgb), .05); }
 .tbl .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
@@ -390,3 +390,15 @@ label.mini { display: inline-flex; gap: 6px; align-items: center; font-size: 13p
 .pcard .nxp-card { margin: 0 auto; }
 .nxline { display: inline-flex; align-items: center; gap: 8px; }
 @media (max-width: 760px) { .sheet.cmdk { border-radius: 20px; margin-top: 6vh; } }
+@media (max-width: 760px) { .syn.staff .syn-fab { bottom: calc(78px + env(safe-area-inset-bottom)); } }
+
+/* ================================================================ 2.7 fixes */
+/* dark, thin scrollbars (the Mac app showed light system bars on the sidebar and the page) */
+.side, #page, .tblcard, .sheet, .cmdk-list, .finder, .ulist { scrollbar-width: thin; scrollbar-color: rgba(var(--rgb), .22) transparent; }
+.side::-webkit-scrollbar, #page::-webkit-scrollbar, .tblcard::-webkit-scrollbar, .sheet::-webkit-scrollbar, .cmdk-list::-webkit-scrollbar { width: 8px; height: 8px; }
+.side::-webkit-scrollbar-track, #page::-webkit-scrollbar-track, .tblcard::-webkit-scrollbar-track, .sheet::-webkit-scrollbar-track, .cmdk-list::-webkit-scrollbar-track { background: transparent; }
+.side::-webkit-scrollbar-thumb, #page::-webkit-scrollbar-thumb, .tblcard::-webkit-scrollbar-thumb, .sheet::-webkit-scrollbar-thumb, .cmdk-list::-webkit-scrollbar-thumb { background: rgba(var(--rgb), .2); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+.side::-webkit-scrollbar-thumb:hover, #page::-webkit-scrollbar-thumb:hover { background-color: rgba(var(--rgb), .35); }
+.side::-webkit-scrollbar { width: 6px; }
+/* the status card sat flush against the cards above it */
+#apojiStatus { margin-top: 14px; }

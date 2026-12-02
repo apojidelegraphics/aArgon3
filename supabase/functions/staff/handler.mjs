@@ -11,7 +11,7 @@
 //
 // Body: { action, ... } — see `actions` below. The 2.0 actions (me, clock_in, clock_out, break, shifts, edit_shift, sale,
 // sale_status, comp, orders, order, cancel, log) keep working the same way for Apoji Admin.
-import { A3, cors, json, Oops, db, stripe, SERVER_VERSION, NEXUS_URL, NEXUS_KEY, editPromo, editDeal, startCheckout, sessionStatus, newOrderId, newQuoteNo, sendInvoice, checkPromo, discountLabel, storeInfo,
+import { A3, cors, json, Oops, db, stripe, SERVER_VERSION, NEXUS_URL, NEXUS_KEY, syntharaAsk, syntharaStaffData, syntharaSettings, SYNTHARA_PROMPT, SYNTHARA_CUSTOMER_NOTE, SYNTHARA_DEFAULTS, editPromo, editDeal, startCheckout, sessionStatus, newOrderId, newQuoteNo, sendInvoice, checkPromo, discountLabel, storeInfo,
   taxFor, saveTax, mailer, receiptParams, subInfo, planChange, pauseSub, resumeSub, cancelAtEnd, billingPortal, publicOrder, storeStatus, cleanHours, EMAILJS_DEFAULTS,
   liveDeals, applyDeals, publicDeal, saveDeal, codesFor, upgradeOldCode, makeCodes } from '../_shared/lib.mjs';
 
@@ -541,6 +541,7 @@ export function handler(env, fetchImpl = fetch, now = () => Date.now()) {
       else if (key === 'alerts') value = { quote_days: Math.max(1, Math.min(60, Math.round(Number(v.quote_days) || 3))) };
       else if (key === 'referral') value = { enabled: v.enabled !== false, max_per_year: Math.max(1, Math.min(100, Math.round(Number(v.max_per_year) || 12))) };
       else if (key === 'followup') value = { enabled: v.enabled !== false };
+      else if (key === 'synthara') value = syntharaSettings(v);
       else if (key === 'email') {
         const id = (x, re) => { const t = String(x || '').trim(); if (t && !re.test(t)) throw new Oops(`"${t}" doesn't look like an EmailJS id.`); return t; };
         value = { enabled: v.enabled !== false, service_id: id(v.service_id, /^[A-Za-z0-9_-]{3,60}$/), receipt_template: id(v.receipt_template, /^[A-Za-z0-9_-]{3,60}$/),
@@ -556,6 +557,19 @@ export function handler(env, fetchImpl = fetch, now = () => Date.now()) {
       await log(who, 'store', { code: r.code, name: r.name, active: r.active }); return r;
     },
     async log(who) { need(who, 'manager'); return rpc('a3_log_list', { p_limit: 300 }); },
+    // 2.7: what Synthara knows: counts and totals only (revenue for managers). Also handy on its own.
+    async stats(who) { return rpc('a3_stats', { p_manager: who.manager }); },
+    // 2.7: Synthara for staff. Streams the answer (text/event-stream); the daily limit is per staff member.
+    async synthara(who, b, req) {
+      const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+      const [settings, data] = await Promise.all([rpc('a3_settings').catch(() => ({})), syntharaStaffData({ rpc, env, fetchImpl, who, token, at: now() })]);
+      return syntharaAsk({ env, fetchImpl, rpc, mode: 'staff', whoKey: `staff:${who.id}`, token, messages: b.messages, data, settings, headers: cors(req), at: now() });
+    },
+    async synthara_setup(who) {
+      need(who, 'owner');
+      const s = await rpc('a3_settings').catch(() => ({}));
+      return { ...SYNTHARA_DEFAULTS, ...(s.synthara || {}), default_prompt: SYNTHARA_PROMPT, default_customer_prompt: SYNTHARA_CUSTOMER_NOTE, today: await rpc('a3_ai_usage_today', { p_ai: 'synthara' }).catch(() => null) };
+    },
     // 2.6: one search box (the terminal's ⌘K, Apoji Admin). Everyone finds orders; managers also custom orders, codes, deals, team.
     async search(who, b) {
       const q = String(b.q || '').trim().slice(0, 80);
@@ -573,7 +587,8 @@ export function handler(env, fetchImpl = fetch, now = () => Date.now()) {
       const fn = Object.hasOwn(actions, b.action) ? actions[b.action] : null;
       if (!fn) throw new Oops(`This server doesn't know "${String(b.action || '').slice(0, 40)}" yet. It's older than the app (server ${SERVER_VERSION}): deploy the functions again.`, 400);
       const who = await whoIs(req);
-      return json(await fn(who, b, req) ?? null, 200, h);
+      const out = await fn(who, b, req);
+      return out instanceof Response ? out : json(out ?? null, 200, h);   // Synthara streams
     } catch (e) {
       const status = e instanceof Oops ? e.status : 400;
       if (status >= 500) console.error('[staff]', e);

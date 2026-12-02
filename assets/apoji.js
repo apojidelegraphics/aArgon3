@@ -25,7 +25,7 @@
         ${fix ? `<span class="as-tip">Fix: ${rel(fix, false) ? `<a href="${esc(rel(fix, false))}" target="_blank" rel="noopener">${esc(fix)}</a>` : esc(fix)}</span>` : ''}
         <a href="${STATUS}#incident-${esc(i.id)}" target="_blank" rel="noopener">Status page →</a></div>`;
     }).join('');
-    (document.querySelector('header.nav, .topbar, header') || document.body.firstElementChild)?.insertAdjacentElement('afterend', el);
+    (document.querySelector('body > nav, body > header, nav.top, .topbar') || document.body.firstElementChild)?.insertAdjacentElement('afterend', el);   // never inside a widget
   }
   // a linked Nexus account (the copy aARgon3 keeps on the order)
   function look(p, size = 44) {

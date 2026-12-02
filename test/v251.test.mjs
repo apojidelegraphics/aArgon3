@@ -126,7 +126,7 @@ test('Stripe hiccups are retried with one idempotency key; a dead connection giv
 test('version check: me says which server and database it is; an unknown action says the server is older', async () => {
   const w = world(), h = staff(ENV, w.fetch);
   const me = (await call(h, { action: 'me' }, { authorization: `Bearer ${OWNER}` })).body;
-  assert.strictEqual(me.server, SERVER_VERSION); assert.strictEqual(me.db, '2.6.0');
+  assert.strictEqual(me.server, SERVER_VERSION); assert.strictEqual(me.db, '2.7.0');
   w.noVersion = true;
   assert.strictEqual((await call(h, { action: 'me' }, { authorization: `Bearer ${OWNER}` })).body.db, null);
   const r = await call(h, { action: 'promo_teleport' }, M);
